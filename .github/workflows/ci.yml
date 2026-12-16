@@ -185,9 +185,15 @@ jobs:
       - name: 校验 A04（缺密钥应拒绝启动）
         run: |
           set +e
-          env -u JWT_SECRET mvn -B spring-boot:run > /tmp/nosecret.log 2>&1
+          # Clear the whole process environment so the job-level ephemeral key
+          # cannot leak into this negative test. Keep only runtime/database vars.
+          env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" \
+            MYSQL_HOST=127.0.0.1 MYSQL_PORT=3306 MYSQL_DB=aierp_mig \
+            MYSQL_USER=aierp MYSQL_PASSWORD=aierpmig123456 \
+            timeout 90 mvn -B spring-boot:run > /tmp/nosecret.log 2>&1
           if grep -q "启动被拒绝\|aierp.jwt.secret" /tmp/nosecret.log; then
             echo "OK: 缺少 JWT_SECRET 时应用拒绝启动"
           else
+            tail -n 80 /tmp/nosecret.log
             echo "::error::缺少 JWT_SECRET 时应用未拒绝启动（A04 失效）"; exit 1
           fi
