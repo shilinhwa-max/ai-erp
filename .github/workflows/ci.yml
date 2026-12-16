@@ -108,7 +108,7 @@ jobs:
           echo "OK"
 
           echo "== 4. 明文口令字面量 =="
-          if git grep -nE '(password|secret|api[_-]?key)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{8,}' -- '*.java' '*.yml' '*.yaml' '*.properties'; then
+          if git grep -nE '(password|secret|api[_-]?key)[[:space:]]*[:=][[:space:]]*["'"'"'][A-Za-z0-9/+=._-]{8,}["'"'"']' -- '*.java' '*.yml' '*.yaml' '*.properties'; then
             echo "::warning::发现疑似硬编码凭据，请人工确认"
           fi
           echo "OK"
