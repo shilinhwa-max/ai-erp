@@ -1,0 +1,30 @@
+{
+  "name": "AI-ERP 小程序",
+  "appid": "",
+  "description": "AI-ERP 移动端：登录绑定、经营看板、单据审批",
+  "version": "1.0.0",
+  "transformPx": false,
+  "networkTimeout": {
+    "request": 10000
+  },
+  "mp-weixin": {
+    "appid": "",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "minified": true
+    },
+    "usingComponents": true,
+    "darkmode": false,
+    "plugins": {
+      "WechatSI": {
+        "version": "0.3.6",
+        "provider": "wx069ba97219f66d99"
+      }
+    }
+  },
+  "h5": {
+    "title": "AI-ERP",
+    "router": { "mode": "hash" }
+  }
+}

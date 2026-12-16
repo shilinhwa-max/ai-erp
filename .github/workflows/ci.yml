@@ -1,0 +1,193 @@
+name: CI
+
+# 对应流程文件 §12 步骤 8「CI 自动验证」
+# 原则：任何关键步骤失败都阻止合并
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  # ---------------------------------------------------------------
+  # Job 1: 构建 + 单元/集成测试（需要 MySQL）
+  # ---------------------------------------------------------------
+  build:
+    name: 构建与测试
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root123456
+          MYSQL_DATABASE: aierp_test
+          MYSQL_USER: aierp
+          MYSQL_PASSWORD: aierptest123456
+          TZ: Asia/Shanghai
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -paierptest123456"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PORT: 3306
+      MYSQL_DB: aierp_test
+      AIERP_TEST_DB: aierp_test
+      MYSQL_USER: aierp
+      MYSQL_PASSWORD: aierptest123456
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 设置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+
+      # Tests and migration use disposable data, so generate a unique CI-only key.
+      - name: 生成本次运行专用 JWT 密钥
+        run: |
+          echo "JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')" >> "$GITHUB_ENV"
+
+      - name: 编译
+        run: mvn -B -q compile
+
+      - name: 测试
+        run: mvn -B test
+
+      - name: 打包
+        run: mvn -B -q -DskipTests package
+
+      - name: 上传制品
+        uses: actions/upload-artifact@v4
+        with:
+          name: aierp-backend-jar
+          path: target/*.jar
+          retention-days: 7
+
+  # ---------------------------------------------------------------
+  # Job 2: 密钥泄漏扫描（A03 持续执行）
+  # ---------------------------------------------------------------
+  secret-scan:
+    name: 密钥泄漏扫描
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 扫描已跟踪文件中的敏感模式
+        run: |
+          echo "== 1. 私钥文件 =="
+          found=$(git ls-files | grep -Ei '(\.pem$|\.key$|\.p12$|\.jks$|^id_rsa)' || true)
+          if [ -n "$found" ]; then echo "::error::发现私钥文件: $found"; exit 1; fi
+          echo "OK"
+
+          echo "== 2. .env 是否被跟踪 =="
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "::error::.env 不应被纳入版本控制"; exit 1
+          fi
+          echo "OK"
+
+          echo "== 3. 源码中的默认密钥（已废弃值） =="
+          if git grep -nE 'aierp-dev-secret-change-me-in-production' -- ':!*.md' ':!docs/**' ':!.github/**' ':!src/main/java/com/aierp/common/config/RequiredSecretsValidator.java'; then
+            echo "::error::源码中仍存在已废弃的默认 JWT 密钥"; exit 1
+          fi
+          echo "OK"
+
+          echo "== 4. 明文口令字面量 =="
+          if git grep -nE '(password|secret|api[_-]?key)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{8,}' -- '*.java' '*.yml' '*.yaml' '*.properties'; then
+            echo "::warning::发现疑似硬编码凭据，请人工确认"
+          fi
+          echo "OK"
+
+  # ---------------------------------------------------------------
+  # Job 3: Flyway 迁移在空库可执行（流程文件 §2.4 / §15.2）
+  # ---------------------------------------------------------------
+  migration:
+    name: 空库迁移校验
+    runs-on: ubuntu-latest
+    needs: build
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root123456
+          MYSQL_DATABASE: aierp_mig
+          MYSQL_USER: aierp
+          MYSQL_PASSWORD: aierpmig123456
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -paierpmig123456"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: 生成本次迁移专用 JWT 密钥
+        run: echo "JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')" >> "$GITHUB_ENV"
+
+      - name: 等待 MySQL 就绪
+        run: |
+          for i in $(seq 1 30); do
+            if mysqladmin ping -h 127.0.0.1 -uaierp -paierpmig123456 --silent; then
+              echo "MySQL ready"; exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::MySQL 未就绪"; exit 1
+
+      - name: 在空库执行全部迁移
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_DB: aierp_mig
+          MYSQL_USER: aierp
+          MYSQL_PASSWORD: aierpmig123456
+        run: |
+          mvn -B -q -DskipTests package
+          # 启动一次应用即会跑完全部 Flyway 迁移
+          timeout 180 mvn -B spring-boot:run > /tmp/app.log 2>&1 || true
+          echo "--- 迁移结果 ---"
+          grep -E "Successfully applied|Migrating schema|Schema .* is up to date" /tmp/app.log || true
+          # 从迁移文件名读取目标版本，避免新增迁移后断言忘记更新
+          expected=$(find src/main/resources/db/migration -maxdepth 1 -type f -name 'V[0-9]*__*.sql' -printf '%f\n' | sed -E 's/^V([0-9]+)__.*/\1/' | sort -n | tail -1)
+          if [ -z "$expected" ]; then
+            echo "::error::未找到 Flyway 迁移文件"; exit 1
+          fi
+          echo "预期最高迁移版本: $expected"
+          # 校验最终版本号
+          ver=$(mysql -h127.0.0.1 -uaierp -paierpmig123456 -N -e \
+            "SELECT version FROM aierp_mig.flyway_schema_history ORDER BY installed_rank DESC LIMIT 1;")
+          echo "最终迁移版本: $ver"
+          if [ "$ver" != "$expected" ]; then
+            echo "::error::迁移未到达最高版本 V$expected，实际为 $ver"; exit 1
+          fi
+
+      - name: 校验 A04（缺密钥应拒绝启动）
+        run: |
+          set +e
+          env -u JWT_SECRET mvn -B spring-boot:run > /tmp/nosecret.log 2>&1
+          if grep -q "启动被拒绝\|aierp.jwt.secret" /tmp/nosecret.log; then
+            echo "OK: 缺少 JWT_SECRET 时应用拒绝启动"
+          else
+            echo "::error::缺少 JWT_SECRET 时应用未拒绝启动（A04 失效）"; exit 1
+          fi

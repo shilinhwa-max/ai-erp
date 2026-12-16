@@ -1,0 +1,37 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="refresh" content="0; url=/console.html" />
+<title>AI-ERP 经营总览已集成至控制台</title>
+<style>
+  :root { --brand: #4f6ef7; --ink: #1e293b; --muted: #64748b; --bg: #f0f2f5; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "MiSans", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg); background-image: radial-gradient(rgba(79,110,247,.07) 1px, transparent 1px);
+    background-size: 26px 26px; color: var(--ink);
+    display: flex; align-items: center; justify-content: center; min-height: 100vh;
+  }
+  .box {
+    background: #fff; border: 1px solid #e6e9f0; border-radius: 16px; padding: 40px 44px;
+    box-shadow: 0 1px 2px rgba(30,41,59,.04), 0 6px 24px rgba(30,41,59,.06);
+    text-align: center; max-width: 460px; position: relative; overflow: hidden;
+  }
+  .box::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--brand), #5f5ff9, #8b8bfb); }
+  .box h1 { font-size: 18px; margin-bottom: 8px; }
+  .box p { font-size: 13.5px; color: var(--muted); line-height: 1.7; }
+  .box a { display: inline-block; margin-top: 18px; color: var(--brand); font-weight: 600; text-decoration: none; }
+  .box a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h1>经营看板已集成至控制台</h1>
+    <p>「经营总览」现已并入 EOS 控制台首页（工作台），正在为你跳转…</p>
+    <a href="/console.html">立即进入控制台 →</a>
+  </div>
+  <script>location.replace('/console.html')</script>
+</body>
+</html>

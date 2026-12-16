@@ -1,0 +1,84 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: aierp-backend
+  autoconfigure:
+    # A03: 项目自建 JWT 认证，禁用 Spring Boot 默认 user（避免随机密码写入日志）
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:aierp}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:aierp}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      pool-name: aierp-hikari
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: 0
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 50MB
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    table: flyway_schema_history
+    placeholder-replacement: false
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: isDeleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  banner: false
+
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
+
+aierp:
+  jwt:
+    # A04: 无默认值。缺失时 RequiredSecretsValidator 会让启动失败。
+    secret: ${JWT_SECRET:}
+    expire-hours: 12
+    refresh-days: 7
+  bootstrap:
+    # A05: 留空则首次初始化生成随机一次性密码（仅日志输出一次），并强制首次登录改密
+    admin-password: ${AIERP_ADMIN_INITIAL_PASSWORD:}
+    admin-username: ${AIERP_ADMIN_USERNAME:admin}
+  wechat:
+    app-id: ${WX_APP_ID:}
+    app-secret: ${WX_APP_SECRET:}
+  deepseek:
+    api-key: ${DEEPSEEK_API_KEY:}
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-chat}
+    timeout-seconds: 60
+  pricing:
+    # D02：费用估算单价（元/百万 Token），按服务商价目表配置，实际以账单为准
+    input-cny-per-1m: ${AI_PRICING_INPUT_PER_1M:2.0}
+    output-cny-per-1m: ${AI_PRICING_OUTPUT_PER_1M:8.0}
+
+logging:
+  level:
+    com.aierp: info
+    org.springframework.security: warn
