@@ -53,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class EventDeliveryFlowIntegrationTest {
 
     private static final ObjectMapper M = new ObjectMapper();
-    private static final String SECRET = "it-secret";
+    private static final String SECRET = "it-key";
 
     @Autowired MockMvc mockMvc;
     @Autowired EventSubscriptionService subscriptionService;
